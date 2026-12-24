@@ -297,3 +297,19 @@ test("Office exports contain Stroke records and no cardiac-only treatment fields
   ])
     assert.equal(b.subarray(0, 2).toString(), "PK");
 });
+
+test("Excel export supports a new server with no closed cases", async () => {
+  const ExcelJS = (await import("exceljs")).default;
+  const workbook = new ExcelJS.Workbook();
+  const buffer = await xlsx([], defaults);
+  await workbook.xlsx.load(Uint8Array.from(buffer).buffer);
+  assert.equal(workbook.worksheets.length, 2);
+  assert.equal(workbook.getWorksheet("รายเคส")?.getRow(2).hasValues, false);
+  const kpi = workbook.getWorksheet("สรุป KPI")!;
+  assert.equal(kpi.rowCount, 5);
+  for (let row = 2; row <= 5; row++) {
+    assert.equal(kpi.getCell(row, 3).value, 0);
+    assert.equal(kpi.getCell(row, 4).value, 0);
+    assert.equal(kpi.getCell(row, 5).value, 0);
+  }
+});

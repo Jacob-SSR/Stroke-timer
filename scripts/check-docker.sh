@@ -62,7 +62,7 @@ for (const action of ['xlsx', 'docx', 'pptx']) {
   const file = await fetch(`${base}/api/stroke?action=${action}&id=${manual.id}`, {
     headers: { Cookie: cookie },
   });
-  assert.equal(file.status, 200, `${action} runtime dependencies must be present`);
+  assert.equal(file.status, 200, `${action} runtime dependencies must be present: ${file.ok ? '' : await file.text()}`);
   assert.ok((await file.arrayBuffer()).byteLength > 100);
 }
 JS
