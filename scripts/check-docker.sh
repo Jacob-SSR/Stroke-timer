@@ -53,7 +53,8 @@ const response = await fetch(base + '/api/stroke', {
 });
 assert.equal(response.status, 200);
 const state = await response.json();
-assert.equal(state.ok, true);
+assert.ok(Array.isArray(state.cases));
+assert.ok(Number.isFinite(state.serverNow));
 assert.equal(state.demo, true);
 assert.ok(state.cases.some(c => !c.vn), 'Manual case must be written to SQLite');
 const manual = state.cases.find(c => !c.vn);
