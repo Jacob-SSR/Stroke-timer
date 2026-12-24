@@ -1,0 +1,33 @@
+name: stroke-timer
+
+services:
+  stroke-timer:
+    image: stroke-timer:local
+    build:
+      context: .
+    restart: unless-stopped
+    init: true
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      HOSTNAME: 0.0.0.0
+      PORT: "9400"
+      TZ: Asia/Bangkok
+      STROKE_DATA_DIR: /app/data
+    ports:
+      - "${STROKE_BIND_ADDRESS:-0.0.0.0}:9400:9400"
+    volumes:
+      - stroke-data:/app/data
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  stroke-data:

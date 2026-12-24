@@ -4,6 +4,56 @@
 
 ## เริ่มใช้งาน
 
+### ติดตั้งบน server ด้วย Docker (พอร์ต 9400)
+
+ต้องมี Docker Engine และ Docker Compose v2 ขึ้นไปบน server ไม่ต้องติดตั้ง Node.js หรือ PHP บน server
+
+```bash
+git clone https://github.com/Jacob-SSR/Stroke-timer.git
+cd Stroke-timer
+cp .env.example .env
+nano .env
+docker compose up -d --build
+docker compose ps
+```
+
+ตั้ง `STROKE_ACCESS_TOKEN` เป็นรหัสเข้าใช้งานที่ตั้งเองใน `.env` ก่อนเปิดให้เครื่องอื่นเข้าใช้ จากนั้นเปิด `http://SERVER_IP:9400` ค่าเริ่มต้นเป็นโหมดตัวอย่าง `STROKE_DEMO=true` หากจะเชื่อม HOSxP ให้ตั้ง `STROKE_DEMO=false` พร้อมค่าฐานข้อมูลจริงและรหัส Lab ของโรงพยาบาล แล้วสั่ง `docker compose up -d --force-recreate` ค่า `.env` ถูกส่งเข้า container ตอนเริ่มทำงาน ไม่ถูกบรรจุใน image หรือ Git
+
+`HOSXP_HOST` ต้องเป็น IP/ชื่อที่ server และ container ติดต่อได้ `localhost` ภายใน container หมายถึง container เอง ระบบใช้ HOSxP ที่มีอยู่ ไม่สร้างฐาน HOSxP ใหม่ ตรวจการเชื่อมต่อหลังล็อกอินที่ `http://SERVER_IP:9400/api/stroke?action=diag`
+
+Docker ใช้ Node.js 24 และ Next.js standalone ฟัง `0.0.0.0:9400` ใน container ทำงานด้วยผู้ใช้ `node` และเริ่มใหม่อัตโนมัติหลัง reboot เมื่อ Docker daemon เริ่มทำงาน ตัวอย่างค่าตั้งค่าทั้งหมดอยู่ใน [.env.example](.env.example)
+
+เปิด firewall พอร์ต TCP 9400 เฉพาะเครือข่ายที่ต้องใช้ สำหรับข้อมูลจริงให้ใช้ HTTPS reverse proxy และจำกัดเครือข่ายตามนโยบายโรงพยาบาล หาก reverse proxy อยู่บน server เดียวกันให้ตั้ง `STROKE_BIND_ADDRESS=127.0.0.1` ใน `.env` แล้วใช้ตัวอย่าง `deploy/nginx.conf.example` ซึ่งชี้ upstream มาที่ 9400 และเก็บ Host header รวมพอร์ต
+
+#### อัปเดตและตรวจสถานะ
+
+```bash
+git pull --ff-only
+docker compose up -d --build
+docker compose ps
+docker compose logs --tail=100 stroke-timer
+```
+
+SQLite อยู่ใน named volume `stroke-data` ที่ `/app/data/stroke.sqlite` ข้อมูลยังอยู่เมื่อ rebuild หรือ `docker compose down` ใช้หนึ่ง instance ต่อชุดข้อมูล ห้ามสั่ง `docker compose down -v` หากต้องการเก็บข้อมูล เพราะคำสั่งนี้ลบ volume ด้วย
+
+#### สำรองข้อมูลจาก Docker
+
+รันบน server หลังแอปสร้างฐานข้อมูลแล้ว ใช้ชื่อไฟล์ใหม่ในแต่ละครั้ง:
+
+```bash
+mkdir -p backups
+backup_name="stroke-$(date +%Y%m%d-%H%M%S).sqlite"
+docker compose exec -T stroke-timer node scripts/backup.ts "/app/backups/$backup_name"
+docker compose cp "stroke-timer:/app/backups/$backup_name" "./backups/$backup_name"
+docker compose exec -T stroke-timer rm "/app/backups/$backup_name"
+```
+
+สำรองด้วย SQLite online snapshot ขณะเปิดแอปได้ ไฟล์ใน `backups/` อยู่บน server และถูกกันออกจาก Git/image ควรคัดลอกไปที่เก็บสำรองของโรงพยาบาลด้วย การกู้คืนให้หยุดแอป สำรองชุดปัจจุบันก่อน แล้วแทน `stroke.sqlite` ใน volume พร้อมล้างไฟล์ `stroke.sqlite-wal` และ `stroke.sqlite-shm` เก่าขณะที่ไม่มี process เปิดฐานข้อมูล
+
+GitHub Actions ใน `.github/workflows/docker.yml` ตรวจ TypeScript, unit tests, build Linux image, authentication, static assets, การเขียน SQLite, การสำรอง และข้อมูลคงอยู่หลังเปลี่ยน container ใช้ข้อมูลสมมติและไม่ deploy ไปยัง server จริง
+
+### พัฒนาหรือรันโดยไม่ใช้ Docker
+
 ต้องมี Node.js 22.13 ขึ้นไป แนะนำรุ่น LTS ที่รองรับ `node:sqlite`
 
 ```powershell
@@ -21,7 +71,7 @@ npm run build
 npm start
 ```
 
-คำสั่งเริ่มแอปผูกเฉพาะ loopback ให้ใช้ reverse proxy ภายในโรงพยาบาลที่ตั้ง TLS และจำกัดเครือข่ายตามระบบเดิม ตัวอย่างอยู่ใน `deploy/nginx.conf.example` เก็บ Host header ให้ตรงเพื่อให้ตรวจ Origin ได้
+คำสั่ง npm เริ่มแอปผูกเฉพาะ loopback พอร์ต 3001 หากใช้ตัวอย่าง `deploy/nginx.conf.example` กับวิธี npm ให้เปลี่ยน upstream จาก 9400 เป็น 3001 และเก็บ Host header ให้ตรงเพื่อให้ตรวจ Origin ได้
 
 ## ความสามารถ
 
@@ -92,4 +142,4 @@ npm run build
 
 Browser tests ใช้ `TEST_BASE_URL` ชี้แอปตัวอย่างที่เปิดอยู่และ Microsoft Edge บน Windows: `npm run test:browser` รายละเอียดใน `VALIDATION.md`
 
-ยังไม่ได้สร้าง GitHub repository หรือ push โค้ด โปรเจกต์นี้พร้อมนำเข้า repo ใหม่ โดย `.gitignore` กัน `.env.local`, ข้อมูล SQLite, node_modules และ build artifacts ไว้แล้ว
+Repository: [Jacob-SSR/Stroke-timer](https://github.com/Jacob-SSR/Stroke-timer) โดย `.gitignore` กันค่าลับ `.env`/`.env.local`, ข้อมูล SQLite, ไฟล์สำรอง, node_modules และ build artifacts ไว้แล้ว เก็บเฉพาะ `.env.example` ที่ไม่มีรหัสจริง
